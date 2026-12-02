@@ -15,8 +15,50 @@ $SLOTS = [
 $CLUBS = require dirname(__DIR__) . '/Data/clubs.php';   // logos actuels (avec ceux déjà remplacés)
 $saved = reglage_get('logos') ?? [];
 $saved['clubs'] = is_array($saved['clubs'] ?? null) ? $saved['clubs'] : [];
+$saved['added'] = is_array($saved['added'] ?? null) ? $saved['added'] : [];
+$nf = ['code' => '', 'nom_fr' => '', 'ar' => '', 'ville_fr' => '', 'ville_ar' => ''];   // formulaire « nouvelle équipe »
+$addErrors = [];
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+/* Nouvelle équipe : code, noms, ville, logo */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_club') {
+    $nf['code'] = strtoupper(preg_replace('/\s+/', '', post_txt('code', 20)));
+    foreach (['nom_fr' => 60, 'ar' => 40, 'ville_fr' => 60, 'ville_ar' => 60] as $k => $max) $nf[$k] = post_txt($k, $max);
+    if (!preg_match('/^[A-Z0-9]{2,10}$/', $nf['code'])) $addErrors[] = tr('Short code: 2 to 10 letters or digits, e.g. MCEE.');
+    elseif (isset($CLUBS[$nf['code']])) $addErrors[] = tr('The code %s is already used by another team.', $nf['code']);
+    if (mb_strlen($nf['nom_fr']) < 2) $addErrors[] = tr('Enter the team name.');
+    if (!$addErrors) {
+        try {
+            $logo = !empty($_FILES['logo']) ? save_logo_image($_FILES['logo'], 200, 200) : null;
+            if (!$logo) $addErrors[] = tr('Choose the team logo.');
+        } catch (RuntimeException $ex) { $addErrors[] = $ex->getMessage(); }
+    }
+    if (!$addErrors) {
+        $saved['added'][$nf['code']] = ['nom_fr' => $nf['nom_fr'], 'ar' => $nf['ar'], 'ville_fr' => $nf['ville_fr'], 'ville_ar' => $nf['ville_ar'], 'logo' => $logo];
+        reglage_set('logos', $saved);
+        flash('success', tr('Team added: %s. It can now be chosen in the matches and the standings.', $nf['nom_fr']));
+        redirect('logos.php#club-' . $nf['code']);
+    }
+}
+
+/* Supprimer une équipe ajoutée dans l'admin (seulement si aucun match ni ligne du classement ne l'utilise) */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete_club') {
+    $code = (string)($_POST['code'] ?? '');
+    if (!isset($saved['added'][$code])) redirect('logos.php');
+    $used = 0;
+    foreach (['SELECT COUNT(*) FROM matchs_csc WHERE dom = ? OR ext = ?' => [$code, $code], 'SELECT COUNT(*) FROM classement_l1 WHERE code = ?' => [$code]] as $sql => $prm) {
+        try { $st = db()->prepare($sql); $st->execute($prm); $used += (int)$st->fetchColumn(); } catch (PDOException $e) { /* table absente */ }
+    }
+    $name = $saved['added'][$code]['nom_fr'] ?? $code;
+    if ($used) { flash('danger', tr('%s is used in the matches or the standings: remove it there first.', $name)); redirect('logos.php#club-' . $code); }
+    $files = [$saved['added'][$code]['logo'] ?? '', $saved['clubs'][$code] ?? ''];
+    unset($saved['added'][$code], $saved['clubs'][$code]);
+    reglage_set('logos', $saved);
+    foreach ($files as $f) if ($f !== '') delete_uploaded_image($f);
+    flash('success', tr('Team deleted: %s.', $name));
+    redirect('logos.php#team-logos');
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$addErrors) {
     $slot = (string)($_POST['slot'] ?? '');
     $club = str_starts_with($slot, 'club:') ? substr($slot, 5) : null;
     if ($club !== null ? ($club === 'CSC' || !isset($CLUBS[$club])) : !isset($SLOTS[$slot])) redirect('logos.php');
@@ -85,16 +127,50 @@ page_header(tr('Logos'), $admin);
   <?php endforeach; ?>
 </div>
 
-<div class="adm-card">
+<div class="adm-card" id="team-logos">
   <h2 class="adm-h2"><?= e(tr('Team logos')) ?></h2>
   <p class="text-muted small"><?= e(tr('Logos of the clubs shown in the matches, the results and the standings. For CS Constantine, change the crest above.')) ?></p>
+
+  <details class="adm-addclub" id="add-team" <?= $addErrors ? 'open' : '' ?>>
+    <summary class="btn adm-btn"><i class="fas fa-plus"></i> <?= e(tr('Add a new team')) ?></summary>
+    <?php if ($addErrors): ?>
+      <div class="alert alert-danger mt-3"><b><?= e(tr('Please fix:')) ?></b><ul class="mb-0"><?php foreach ($addErrors as $er): ?><li><?= e($er) ?></li><?php endforeach; ?></ul></div>
+    <?php endif; ?>
+    <form method="post" enctype="multipart/form-data" class="adm-form mt-3">
+      <?= csrf_field() ?><input type="hidden" name="action" value="add_club">
+      <div class="form-row">
+        <div class="form-group col-md-6"><label><?= e(tr('Team name (in English)')) ?> *</label>
+          <input class="form-control" dir="ltr" name="nom_fr" value="<?= e($nf['nom_fr']) ?>" maxlength="60" placeholder="e.g. MC El Eulma" required></div>
+        <div class="form-group col-md-3"><label><?= e(tr('Short code')) ?> *</label>
+          <input class="form-control" dir="ltr" name="code" value="<?= e($nf['code']) ?>" maxlength="10" pattern="[A-Za-z0-9]{2,10}" placeholder="MCEE" required style="text-transform:uppercase">
+          <small class="text-muted"><?= e(tr('Shown in the tables, e.g. MCA, JSK.')) ?></small></div>
+        <div class="form-group col-md-3" dir="rtl"><label>الاسم المختصر بالعربية <small class="text-muted"><?= e(tr('(optional)')) ?></small></label>
+          <input class="form-control" name="ar" value="<?= e($nf['ar']) ?>" maxlength="40" placeholder="م.العلمة"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group col-md-6"><label><?= e(tr('City (in English)')) ?> <small class="text-muted"><?= e(tr('(optional)')) ?></small></label>
+          <input class="form-control" dir="ltr" name="ville_fr" value="<?= e($nf['ville_fr']) ?>" maxlength="60"></div>
+        <div class="form-group col-md-6" dir="rtl"><label>المدينة بالعربية <small class="text-muted"><?= e(tr('(optional)')) ?></small></label>
+          <input class="form-control" name="ville_ar" value="<?= e($nf['ville_ar']) ?>" maxlength="60"></div>
+      </div>
+      <div class="form-group"><label><?= e(tr('Logo')) ?> *</label>
+        <input type="file" name="logo" accept="image/png,image/webp,image/jpeg" class="form-control-file" required></div>
+      <button class="btn adm-btn" type="submit"><i class="fas fa-save"></i> <?= e(tr('Add the team')) ?></button>
+    </form>
+  </details>
   <div class="adm-logo-grid">
     <?php foreach ($CLUBS as $code => $c): if ($code === 'CSC') continue; $custom = csc_logo_ok($saved['clubs'][$code] ?? ''); $name = admin_club($CLUBS, $code); ?>
     <div class="adm-logo-team" id="<?= e('club-' . $code) ?>">
       <div class="adm-logo-prev adm-logo-club"><img src="<?= e($src((string)$c['logo'])) ?>" alt=""></div>
       <div class="adm-logo-name"><b><?= e($name) ?></b> <span class="text-muted small"><?= e($c['nom_fr'] ?? '') ?></span>
-        <?php if ($custom): ?><span class="badge badge-success"><?= e(tr('Custom')) ?></span><?php endif; ?></div>
+        <?php if (!empty($c['added'])): ?><span class="badge badge-info"><?= e(tr('Added')) ?></span><?php elseif ($custom): ?><span class="badge badge-success"><?= e(tr('Custom')) ?></span><?php endif; ?></div>
       <?php logo_forms('club:' . $code, $custom, $name); ?>
+      <?php if (!empty($c['added'])): ?>
+      <form method="post" class="adm-logo-reset" onsubmit="return confirm(<?= trjs('Delete the team %s?', $name) ?>)">
+        <?= csrf_field() ?><input type="hidden" name="action" value="delete_club"><input type="hidden" name="code" value="<?= e($code) ?>">
+        <button class="btn btn-link btn-sm p-0 text-danger" type="submit"><i class="fas fa-trash-alt"></i> <?= e(tr('Delete this team')) ?></button>
+      </form>
+      <?php endif; ?>
     </div>
     <?php endforeach; ?>
   </div>
