@@ -32,7 +32,17 @@ header('X-Robots-Tag: noindex, nofollow');
 
 /* ---------- Session ---------- */
 $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-      || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+      || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')
+      || (string)($_SERVER['SERVER_PORT'] ?? '') === '443';
+/* L'admin passe toujours en HTTPS : sinon le mot de passe et le cookie de session
+ * circulent en clair. Pas de redirection en local (XAMPP : localhost / 127.0.0.1). */
+$host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+if (!$https && PHP_SAPI !== 'cli' && $host !== '' && !preg_match('/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/', $host)
+    && preg_match('/^[a-z0-9.-]+$/', $host)) {
+    header('Location: https://' . $host . (string)($_SERVER['REQUEST_URI'] ?? '/admin/'), true, 302);
+    exit;
+}
+unset($host);
 session_name('csc_admin');
 session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Strict']);
 ini_set('session.use_strict_mode', '1');
