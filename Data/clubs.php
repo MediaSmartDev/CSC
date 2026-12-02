@@ -1,7 +1,8 @@
 <?php
-/* Clubs de Ligue 1 (saison 2026/2027) : nom court, ville, logo */
+/* Clubs de Ligue 1 (saison 2026/2027) : nom court, ville, logo
+   (les logos peuvent être remplacés dans l'admin : admin/logos.php, voir Data/logos.php) */
 $R = 'ressources/logo/'; $L = 'https://lfp.dz/clubs-logos/';
-return [
+$CLUBS_LIST = [
     'CSC'  => ['fr' => 'CSC',  'ar' => 'ش.قسنطينة', 'nom_fr' => 'CS Constantine',  'ville_fr' => 'Constantine',   'ville_ar' => 'قسنطينة',    'logo' => $R . 'logo_min_csc.png?v=3'],
     'USMA' => ['fr' => 'USMA', 'ar' => 'إ.الجزائر', 'nom_fr' => 'USM Alger',       'ville_fr' => 'Alger',         'ville_ar' => 'الجزائر',    'logo' => $R . 'logo_usma_t2.png'],
     'CRB'  => ['fr' => 'CRB',  'ar' => 'ش.بلوزداد', 'nom_fr' => 'CR Belouizdad',   'ville_fr' => 'Alger',         'ville_ar' => 'الجزائر',    'logo' => $R . 'logo_crb_t2.png'],
@@ -19,3 +20,5 @@ return [
     'ASO'  => ['fr' => 'ASO',  'ar' => 'ج.الشلف',   'nom_fr' => 'ASO Chlef',       'ville_fr' => 'Chlef',         'ville_ar' => 'الشلف',      'logo' => $R . 'logo_asoc_t2.png'],
     'JSS'  => ['fr' => 'JSS',  'ar' => 'ش.الساورة', 'nom_fr' => 'JS Saoura',       'ville_fr' => 'Béchar',        'ville_ar' => 'بشار',       'logo' => $R . 'logo_jss_t2.png'],
 ];
+require_once __DIR__ . '/logos.php';
+return csc_club_logos_apply($CLUBS_LIST);

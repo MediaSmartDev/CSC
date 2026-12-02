@@ -8,7 +8,7 @@ $today = new DateTime();
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<link rel="icon" href="images/fav.png" type="image/png">
+<link rel="icon" href="<?php require_once __DIR__ . '/Data/logos.php'; echo csc_logo_attr('favicon'); ?>" type="image/png">
 <link rel="stylesheet" href="css/custom.css">
 <link rel="stylesheet" href="css/responsive.css">
 <link rel="stylesheet" href="css/color.css">
@@ -533,7 +533,7 @@ $today = new DateTime();
                 <div class="row" style="margin-top:30px;">
                     <div class="col-md-12">
                         <div class="pal-doyen-banner">
-                            <div class="pal-doyen-left"><img src="images/logo-dark.png?v=3" alt="CSC" style="height:50px;object-fit:contain;"></div>
+                            <div class="pal-doyen-left"><img src="<?= csc_logo_attr('header') ?>" alt="CSC" style="height:50px;object-fit:contain;"></div>
                             <div class="pal-doyen-center">
                                 <span class="pal-doyen-badge">⚽ <?= L('The oldest Algerian club', 'عميد الأندية الجزائرية') ?></span>
                                 <p><?= L('Founded in <strong>1898</strong>, CS Constantine has witnessed the whole history of football in Algeria, backed by its loyal <strong>Sanafirs</strong>.', 'تأسس سنة <strong>1898</strong>، النادي الرياضي القسنطيني شاهد تاريخي على تطور كرة القدم في الجزائر، بدعم أنصاره الأوفياء <strong>السنافير</strong>.') ?></p>

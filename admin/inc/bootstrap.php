@@ -6,6 +6,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Data/news.php';
+require_once __DIR__ . '/../../Data/logos.php';
 date_default_timezone_set('Africa/Algiers');
 
 const ADMIN_IDLE_TIMEOUT = 7200;          // déconnexion après 2 h sans activité
@@ -17,6 +18,7 @@ const ADMIN_UPLOAD_SPONSORS = 'uploads/sponsors';
 const ADMIN_UPLOAD_FEMININE = 'uploads/feminine';
 const ADMIN_UPLOAD_JEUNES = 'uploads/jeunes';
 const ADMIN_UPLOAD_MEDIAS = 'uploads/medias';   // vidéo d'accueil, publicité
+const ADMIN_UPLOAD_LOGOS = 'uploads/logos';     // logo du CSC, logos des équipes
 const ADMIN_VIDEO_MAX_BYTES = 60 * 1024 * 1024;
 const ADMIN_IMG_MAX_W    = 1600;          // largeur max des images (redimensionnées)
 const ADMIN_IMG_MAX_BYTES = 8 * 1024 * 1024;
@@ -359,6 +361,52 @@ function save_sponsor_logo(array $f): ?string {
     return $final;
 }
 
+/**
+ * Logo (club, équipe, icône d'onglet) : transparence gardée, marges vides
+ * retirées, réduit pour tenir dans $maxW x $maxH. $square : logo centré dans
+ * un carré transparent de $maxW x $maxW (icône d'onglet). Toujours en PNG.
+ */
+function save_logo_image(array $f, int $maxW, int $maxH, bool $square = false): ?string {
+    $tmp = save_uploaded_image($f, ADMIN_UPLOAD_LOGOS);      // vérifications + ré-encodage
+    if (!$tmp || !extension_loaded('gd')) return $tmp;
+    $abs = dirname(__DIR__, 2) . '/' . $tmp;
+    $src = @imagecreatefromstring((string)file_get_contents($abs));
+    if (!$src) return $tmp;
+    imagepalettetotruecolor($src);
+    $w = imagesx($src); $h = imagesy($src);
+    // Cadre utile : pixels ni transparents ni presque blancs
+    $minX = $w; $minY = $h; $maxX = -1; $maxY = -1;
+    $step = max(1, (int)floor(max($w, $h) / 800));
+    for ($y = 0; $y < $h; $y += $step) for ($x = 0; $x < $w; $x += $step) {
+        $c = imagecolorat($src, $x, $y);
+        $a = ($c >> 24) & 127;
+        if ($a < 100 && ((($c >> 16) & 255) < 245 || (($c >> 8) & 255) < 245 || ($c & 255) < 245)) {
+            if ($x < $minX) $minX = $x; if ($x > $maxX) $maxX = $x;
+            if ($y < $minY) $minY = $y; if ($y > $maxY) $maxY = $y;
+        }
+    }
+    if ($maxX < 0) { $minX = 0; $minY = 0; $maxX = $w - 1; $maxY = $h - 1; }
+    $minX = max(0, $minX - $step); $minY = max(0, $minY - $step);
+    $maxX = min($w - 1, $maxX + $step); $maxY = min($h - 1, $maxY + $step);
+    $cw = $maxX - $minX + 1; $ch = $maxY - $minY + 1;
+    $r = min(1, $maxW / $cw, $maxH / $ch);                   // jamais agrandi
+    $nw = max(1, (int)round($cw * $r)); $nh = max(1, (int)round($ch * $r));
+    [$dw, $dh] = $square ? [$maxW, $maxW] : [$nw, $nh];
+    if ($square) { $r = min($maxW / $cw, $maxW / $ch); $nw = max(1, (int)round($cw * $r)); $nh = max(1, (int)round($ch * $r)); }
+    $dst = imagecreatetruecolor($dw, $dh);
+    imagealphablending($dst, false); imagesavealpha($dst, true);
+    imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 0, 0, 0, 127));
+    imagecopyresampled($dst, $src, (int)(($dw - $nw) / 2), (int)(($dh - $nh) / 2), $minX, $minY, $nw, $nh, $cw, $ch);
+    imagedestroy($src);
+    $final = preg_replace('/\.(png|webp|jpg)$/', '.png', $tmp);
+    $ok = imagepng($dst, dirname(__DIR__, 2) . '/' . $final, 6);
+    imagedestroy($dst);
+    if (!$ok) throw new RuntimeException(tr("Could not save the image."));
+    @chmod(dirname(__DIR__, 2) . '/' . $final, 0644);
+    if ($final !== $tmp) @unlink($abs);
+    return $final;
+}
+
 /** Transforme $_FILES['x'] (envoi multiple) en liste de fichiers */
 function files_list(string $field): array {
     $f = $_FILES[$field] ?? null;
@@ -372,7 +420,7 @@ function files_list(string $field): array {
 
 /** Supprime une image seulement si elle a été envoyée depuis l'admin (jamais les images du dépôt Git) */
 function delete_uploaded_image(?string $rel): void {
-    if (!$rel || !preg_match('#^uploads/(actualites|joueurs|sponsors|feminine|jeunes|medias)/[A-Za-z0-9-]+\.(jpg|png|webp|mp4|webm)$#', $rel)) return;
+    if (!$rel || !preg_match('#^uploads/(actualites|joueurs|sponsors|feminine|jeunes|medias|logos)/[A-Za-z0-9-]+\.(jpg|png|webp|mp4|webm)$#', $rel)) return;
     $checks = ['SELECT COUNT(*) FROM actualites WHERE image = ? OR galerie LIKE ?' => [$rel, '%' . $rel . '%'],
                'SELECT COUNT(*) FROM joueurs WHERE img = ?' => [$rel],
                'SELECT COUNT(*) FROM sponsors WHERE logo = ?' => [$rel],
@@ -401,7 +449,7 @@ function page_header(string $title, ?array $admin = null): void { ?>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title><?= e($title) ?> · Admin CSC</title>
-<link rel="icon" href="../images/fav.png" type="image/png">
+<link rel="icon" href="../<?= csc_logo_attr('favicon') ?>" type="image/png">
 <link rel="stylesheet" href="../css/bootstrap.min.css">
 <link rel="stylesheet" href="../css/fontawesome.css">
 <link rel="stylesheet" href="assets/admin.css">
@@ -412,17 +460,17 @@ function page_header(string $title, ?array $admin = null): void { ?>
     $cur = basename($_SERVER['SCRIPT_NAME'] ?? '');
     $cur = ['edit.php' => 'index.php', 'joueur.php' => 'joueurs.php', 'match.php' => 'matchs.php', 'feminine_edit.php' => 'feminine.php', 'jeune.php' => 'jeunes.php'][$cur] ?? $cur;
     $menu = [
-        tr('Content') => [['index.php', 'fa-newspaper', tr('News')], ['matchs.php', 'fa-futbol', tr('Matches')], ['classement.php', 'fa-list-ol', tr('Standings')], ['videos.php', 'fa-video', tr('Videos')]],
+        tr('Content') => [['index.php', 'fa-newspaper', tr('News')], ['matchs.php', 'fa-futbol', tr('Matches')], ['classement.php', 'fa-list-ol', tr('Standings')], ['videos.php', 'fa-video', tr('Videos')], ['logos.php', 'fa-shield-alt', tr('Logos')]],
         tr('Teams') => [['joueurs.php', 'fa-users', tr('Players')], ['feminine.php', 'fa-female', tr('Women\'s team')], ['jeunes.php', 'fa-child', tr('Youth')]],
         tr('Partners') => [['sponsors.php', 'fa-handshake', tr('Sponsors')], ['pub.php', 'fa-bullhorn', tr('Advertising')]],
     ];
 ?>
 <header class="adm-topbar">
   <button type="button" class="adm-burger" id="admBurger" aria-label="<?= e(tr('Menu')) ?>" aria-controls="admSide" aria-expanded="false"><i class="fas fa-bars"></i></button>
-  <a class="adm-brand" href="index.php"><img src="../images/logo-csc.png" alt=""> Admin CSC</a>
+  <a class="adm-brand" href="index.php"><img src="../<?= csc_logo_attr('crest') ?>" alt=""> Admin CSC</a>
 </header>
 <aside class="adm-side" id="admSide">
-  <a class="adm-brand adm-side-brand" href="index.php"><img src="../images/logo-csc.png" alt=""> Admin CSC</a>
+  <a class="adm-brand adm-side-brand" href="index.php"><img src="../<?= csc_logo_attr('crest') ?>" alt=""> Admin CSC</a>
   <?php admin_lang_switch(); ?>
   <nav class="adm-side-nav">
     <?php foreach ($menu as $section => $links): ?>
@@ -453,7 +501,7 @@ function page_header(string $title, ?array $admin = null): void { ?>
 <?php else: ?>
 <nav class="adm-nav">
   <div class="container adm-nav-in">
-    <a class="adm-brand" href="index.php"><img src="../images/logo-csc.png" alt=""> Admin CSC</a>
+    <a class="adm-brand" href="index.php"><img src="../<?= csc_logo_attr('crest') ?>" alt=""> Admin CSC</a>
     <?php admin_lang_switch(); ?>
   </div>
 </nav>

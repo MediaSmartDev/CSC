@@ -40,7 +40,7 @@
     <div class="logo-navbar">
         <div class="container">
             <div class="csc-navbar">
-                <div class="logo csc-logo"><a href="index.php"><img src="images/logo-dark.png?v=3" alt="CSC"></a></div>
+                <div class="logo csc-logo"><a href="index.php"><img src="<?php require_once __DIR__ . '/Data/logos.php'; echo csc_logo_attr('header'); ?>" alt="CSC"></a></div>
                 <nav class="main-nav csc-main-nav">
                     <ul>
                         <li class="nav-item drop-down">

@@ -16,7 +16,7 @@ $slug  = ['Gardiennes' => 'gardiennes', 'Joueuses' => 'joueuses', 'Staff techniq
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-    <link rel="icon" href="images/fav.png" type="image/png">
+    <link rel="icon" href="<?php require_once __DIR__ . '/Data/logos.php'; echo csc_logo_attr('favicon'); ?>" type="image/png">
     <link rel="stylesheet" href="css/custom.css">
     <link rel="stylesheet" href="css/responsive.css">
     <link rel="stylesheet" href="css/color.css">
